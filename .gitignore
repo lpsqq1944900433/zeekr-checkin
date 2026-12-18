@@ -8,3 +8,8 @@ webapp/runtime/
 *.log
 node_modules/
 .pytest_cache/
+
+# 本机极氪凭据及青龙运行数据（包含登录信息、数据库和日志）
+/configs/极氪本人token.txt
+/docker/qinglong/data/
+/android/local/
