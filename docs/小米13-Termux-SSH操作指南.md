@@ -67,6 +67,16 @@ scp xiaomi13:~/README.md .\README-from-phone.md
 
 ## 查看或恢复服务
 
+小米的「一键清理」或上滑划掉 Termux 可能会同时结束 SSH 服务。建议在最近任务里锁定 Termux 和 Tailscale。若 Tailscale 仍在线，但 SSH 提示 `Connection refused`，先在手机上打开 Termux，新建一个本地终端，再从电脑重试。
+
+这台手机的 `~/.bashrc` 已加入下面的恢复逻辑。它只在本地交互式 Bash 中调用上面的启动脚本，已有服务会直接复用。其他设备如需同样的行为，先确认启动脚本存在、可执行且会检查重复启动，再把这段内容追加到 `~/.bashrc`。
+
+```bash
+if [[ $- == *i* && -z ${SSH_CONNECTION:-} && -x "$HOME/.termux/boot/10-sshd" ]]; then
+    sh "$HOME/.termux/boot/10-sshd" </dev/null
+fi
+```
+
 下面的命令在手机 Termux 中执行，也可以在已经连上的 SSH 会话里运行。
 
 ```bash
@@ -100,7 +110,23 @@ sh ~/.termux/boot/10-sshd
 
 1. Windows 的 Tailscale 托盘菜单选择 Log in，在浏览器完成个人账号登录并确认设备。已连接时可以跳过。
 2. 小米上打开 Tailscale，允许 Android 的 VPN 连接请求，用同一账号登录，确认显示 Connected。保持允许传入连接。日常使用不需要选择出口节点。
-3. 在项目根目录打开 PowerShell。下面的脚本会选取网络里唯一的 Android 设备，并校验已保存的小米 SSH 主机公钥。如果有多台 Android 设备，请加上 `-PhoneIP` 指定地址。
+3. 在 PowerShell 运行 `tailscale status`，记下小米 13 的专用 IPv4 地址。在 Windows 的 `~/.ssh/config` 中复制已有的 `Host xiaomi13` 配置段，把新段的别名改为 `Host xiaomi13-remote`，将新段的 `HostName` 换成手机的 Tailscale 地址。两段共用已经核对的 `HostKeyAlias`、用户名、密钥和 8022 端口。在新段加上 `StrictHostKeyChecking yes`，保留原来的局域网配置。
+
+两端都连上 Tailscale 后，在电脑的 PowerShell 中执行
+
+```powershell
+ssh xiaomi13-remote
+```
+
+如果只想测试登录并查看连接两端的地址，可以执行
+
+```powershell
+ssh -o BatchMode=yes xiaomi13-remote 'whoami; uptime; printenv SSH_CONNECTION'
+```
+
+最后一行依次显示电脑的专用地址、客户端端口、手机的专用地址和服务端端口。两端都显示 Tailscale 地址说明 SSH 使用了虚拟网络。要验证不同物理网络下也能连通，还需按下文的方法切换移动数据。
+
+也可以在项目根目录运行下面的脚本。它会选取网络里唯一的 Android 设备，并校验已保存的小米 SSH 主机公钥。如果有多台 Android 设备，请加上 `-PhoneIP` 指定地址。
 
 ```powershell
 .\docs\连接小米13.ps1 -CheckOnly
@@ -118,7 +144,7 @@ ssh -o "HostName=$phoneIP" xiaomi13
 
 这条 SSH 命令只为本次连接替换目标地址，仍会核对之前保存的手机主机公钥。家里 Wi-Fi 下的 `ssh xiaomi13` 也可以继续使用。
 
-**出门前验证**　电脑保持联网，让手机临时切到移动数据并确认 Tailscale 仍在线，再尝试登录。若看到 `via DERP`，说明连接通过中继建立，也可以正常使用 SSH。验证后可让手机重新连接家中 Wi-Fi。
+**出门前验证**　电脑保持连接家中 Wi-Fi，让小米改用移动数据，或连接另一部手机用移动数据提供的热点。确认 Tailscale 仍在线，再运行上面的登录测试。也可以让小米留在家中 Wi-Fi，电脑改连移动热点。若 `tailscale ping` 显示 `via DERP`，说明本次探测经过中继。以 SSH 能成功返回用户名和连接地址作为登录成功的依据。测试结束后再切回原网络。
 
 **无法连接时**　先检查两端的 Tailscale 是否在线并属于同一网络。安卓上的其他 VPN 应用可能会断开 Tailscale。若能 ping 通专用地址但 SSH 失败，检查 Termux 的启动日志、手机端是否允许传入连接，以及电脑是否仍在用正确的 SSH 密钥。手机重启后要先解锁一次。
 
